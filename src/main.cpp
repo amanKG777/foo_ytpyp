@@ -2,10 +2,11 @@
 
 DECLARE_COMPONENT_VERSION(
     "YouTube Pipeline Source",
-    "1.0.0",
-    "YouTube stream resolution and scrubbing component for foobar2000 v2.0+ (x64).\n"
+    "1.1.0",
+    "YouTube stream resolution and scrubbing component for foobar2000 v2.0+.\n"
     "Inspired by the FukeX extractor pipeline. Supports direct audio streaming and\n"
     "instant seeking/scrubbing via HTTP range requests without requiring yt-dlp.\n"
+    "Can use your browser's YouTube login for age-restricted videos.\n"
     "Full NVDA screen reader accessibility support."
 );
 

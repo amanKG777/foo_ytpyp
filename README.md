@@ -4,7 +4,7 @@ foo_ytpyp lets you search YouTube and play it straight from foobar2000, the same
 
 It's built for screen reader users by a screen reader user. Every window works from the keyboard and reads properly in NVDA.
 
-It runs on **foobar2000 v2.0 or later, 64-bit**.
+It runs on **foobar2000 v2.0 or later**, both the 64-bit and the 32-bit edition. The same component file works in either.
 
 ---
 
@@ -43,6 +43,26 @@ Single videos go into your current playlist. Each playlist or channel gets its o
 - **Shrugs off network hiccups.** A dropped connection mid-song gets retried instead of cutting the track short.
 - **Proper track info.** Title, channel (as the artist), length and codec show up in foobar2000. Each track also gets `youtube_id` and `url` tags, so you can always find your way back to the video.
 
+### Age-restricted videos and private playlists
+
+YouTube only gives these to a signed-in account, so foo_ytpyp can borrow the login of your browser:
+
+1. Sign in to YouTube in your browser. For age-restricted videos the account has to be old enough, and in some countries its age must be verified.
+2. In foobar2000, open **Preferences > Tools > YouTube**.
+3. Under **Cookies from browser**, choose your browser. Or choose **Cookies file (cookies.txt)** and pick a file exported with a browser extension.
+4. Press **Save and test cookies** to find out whether it works.
+
+- **Firefox** is the browser that works best. Chrome, Edge and other recent Chromium browsers on Windows usually don't let other programs read their cookies, so use a cookies.txt file with those.
+- To use a particular profile, choose **<custom>** and type `browser:profile`, for example `firefox:my_profile`.
+- Export cookies.txt from a private window and then close that window, or YouTube will soon replace those cookies. The file is as good as your password, so keep it to yourself.
+- Your **Liked videos** and **Watch later** lists (`youtube.com/playlist?list=LL` and `list=WL`) can be added too.
+
+**Everything else stays as fast as before.** Songs are always tried without cookies first, and the login is only used when YouTube refuses. Those videos start a little slower. The plugin asks YouTube for no ad in front of them; if there is one anyway, YouTube holds the audio back for the length of the ad (or until it could be skipped).
+
+After you set up cookies, the plugin prepares YouTube's player script in the background. That takes about 10 seconds, and is only repeated when YouTube releases a new one.
+
+YouTube may restrict accounts that are used heavily by other programs. If that worries you, use a separate account.
+
 ### Coming from foo_youtube?
 
 Your old playlists keep working. foo_youtube saved tracks as `fy+https://www.youtube.com/watch?v=...`, and foo_ytpyp recognises those and plays them. Uninstall foo_youtube, install this, and your playlists stay as they are.
@@ -59,9 +79,12 @@ This repository is the foobar2000 part, **`foo_ytpipe`**, written in C++. It plu
 
 ## Privacy
 
-- You don't sign in, and the plugin never asks for your Google account, cookies or passwords.
+- You don't have to sign in, and the plugin never asks for your password.
+- Using your browser's cookies is optional and off by default. Only cookies for youtube.com are used, they are kept in memory only, and they are sent only to www.youtube.com. The plugin saves your choice of browser or file, never the cookies.
 - It only talks to YouTube's own servers (youtube.com, youtubei.googleapis.com and googlevideo.com). There is no server of ours in between, and no tracking.
-- YouTube sees an anonymous app session, nothing tied to you.
+- Without cookies, YouTube sees an anonymous app session, nothing tied to you. With cookies, it sees your account for the videos and playlists that needed them.
+
+Without cookies, **age-restricted videos don't play** (see [above](#age-restricted-videos-and-private-playlists)). Videos that only show a "this may be inappropriate" warning play fine.
 
 ---
 
@@ -95,9 +118,9 @@ Tip: you can give either menu item a keyboard shortcut in **Preferences > Keyboa
 
 ### You'll need
 
-- Visual Studio 2022 or newer (or just the Build Tools), with the "Desktop development with C++" workload
+- Visual Studio 2022 17.5 or newer (or just the Build Tools), with the "Desktop development with C++" workload
 - CMake 3.24 or newer
-- The Rust toolchain for `x86_64-pc-windows-msvc`
+- The Rust toolchain for `x86_64-pc-windows-msvc`, plus `i686-pc-windows-msvc` for the 32-bit build (`rustup target add i686-pc-windows-msvc`)
 
 ### Steps
 
@@ -117,11 +140,26 @@ git submodule update --init --recursive
 Then build:
 
 ```powershell
-cmake -B build
+cmake -B build -A x64
 cmake --build build --config Release
 ```
 
-This builds the Rust library with cargo, builds the component, and packages it. You'll find `build\Release\foo_ytpyp.fb2k-component` ready to install (and `foo_ytpipe.dll` next to it).
+This builds the Rust library with cargo, builds the component, and packages it. You'll find `build\Release\foo_ytpyp.fb2k-component` ready to install (and `foo_ytpipe.dll` next to it). That package is 64-bit only.
+
+For 32-bit foobar2000, build into a second folder:
+
+```powershell
+cmake -B build32 -A Win32
+cmake --build build32 --config Release
+```
+
+To make one package that works in both editions (what releases should ship), build both, then:
+
+```powershell
+cmake -DX86_DLL=build32/Release/foo_ytpipe.dll -DX64_DLL=build/Release/foo_ytpipe.dll -DOUT=foo_ytpyp.fb2k-component -P cmake/package_universal.cmake
+```
+
+This puts the 32-bit DLL at the root of the package and the 64-bit one in an `x64` folder, which is how foobar2000 picks the right one.
 
 For the Rust library's own tests, see the [lib_YTPYP README](https://github.com/amanKG777/lib_YTPYP).
 
@@ -130,10 +168,11 @@ For the Rust library's own tests, see the [lib_YTPYP README](https://github.com/
 - `src/input_yt.cpp` is the foobar2000 input and the streaming "file".
 - `src/ui_dialog.cpp` contains the Search and Add URL windows.
 - `src/menu.cpp` adds the File > YouTube menu.
+- `src/preferences.cpp` and `src/preferences.rc` are the preferences page, and `src/cookie_settings.cpp` its saved settings.
 - `src/ytpipe_api.h` is the C interface to the Rust library.
 - `ytpipe_core/` is the [lib_YTPYP](https://github.com/amanKG777/lib_YTPYP) submodule (the Rust core).
 - `foosdk/` is the [foosdk](https://github.com/hyperblast/foosdk) submodule: the foobar2000 SDK with a CMake build.
-- `CMakeLists.txt` ties it all together.
+- `CMakeLists.txt` ties it all together. `cmake/` holds the cargo wrapper and the universal packaging script.
 
 ---
 
@@ -156,6 +195,7 @@ foo_ytpyp is built with code from other projects, pulled in as git submodules, w
 | Component | License | Where |
 |---|---|---|
 | [lib_YTPYP](https://github.com/amanKG777/lib_YTPYP) (`ytpipe_core`) | MIT | [`ytpipe_core/LICENSE`](https://github.com/amanKG777/lib_YTPYP/blob/main/LICENSE) |
+| QuickJS-ng and yt-dlp's solver (ejs), inside lib_YTPYP | MIT; Unlicense, MIT and ISC | [`ytpipe_core/vendor`](https://github.com/amanKG777/lib_YTPYP/tree/main/vendor) |
 | [foosdk](https://github.com/hyperblast/foosdk) (CMake build of the foobar2000 SDK) | MIT | [`foosdk/LICENSE`](https://github.com/hyperblast/foosdk/blob/master/LICENSE) |
 | foobar2000 SDK, including pfc | BSD-3-Clause style / zlib | [`foosdk/sdk/sdk-license.txt`](https://github.com/hyperblast/foosdk/blob/master/sdk/sdk-license.txt) |
 

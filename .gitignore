@@ -1,5 +1,6 @@
 # Build output (CMake build dir, and ytpipe_core's own cargo dir)
 build/
+build32/
 target/
 
 # Built component: publish it as a GitHub release, don't commit it

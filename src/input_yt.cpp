@@ -32,6 +32,12 @@ struct ResolvedVideo {
     pfc::string8 mime_type;
 };
 
+static pfc::string8 LastResolveError() {
+    char error[1024] = {0};
+    ytpipe_last_error(error, sizeof(error));
+    return error[0] ? error : "Failed to fetch YouTube video metadata or stream URL";
+}
+
 static bool ResolveVideo(const char* id, ResolvedVideo& out) {
     char title[1024] = {0};
     char channel[512] = {0};
@@ -217,8 +223,9 @@ public:
 
         ResolvedVideo info;
         if (!ResolveVideo(id, info)) {
-            LogError((PFC_string_formatter() << "Could not resolve video " << id << " (see console/stderr for details)").c_str());
-            throw exception_io("Failed to fetch YouTube video metadata or stream URL");
+            pfc::string8 error = LastResolveError();
+            LogError((PFC_string_formatter() << "Could not resolve video " << id << ": " << error).c_str());
+            throw exception_io(error.c_str());
         }
 
         m_video_id = id;

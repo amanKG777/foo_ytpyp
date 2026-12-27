@@ -1,9 +1,23 @@
 cmake_minimum_required(VERSION 3.24)
-project(foo_ytpyp LANGUAGES CXX)
+project(foo_ytpyp LANGUAGES CXX RC)
 
-if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-	message(FATAL_ERROR "foo_ytpyp only builds for 64-bit Windows with MSVC.")
+if(NOT MSVC)
+	message(FATAL_ERROR "foo_ytpyp only builds for Windows with MSVC.")
 endif()
+
+# 64-bit (x64) or 32-bit (x86), picked by the generator platform:
+#   cmake -B build -A x64     (default on 64-bit Windows)
+#   cmake -B build32 -A Win32
+if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+	set(YTPYP_ARCH x64)
+	set(YTPYP_RUST_TARGET x86_64-pc-windows-msvc)
+	set(YTPYP_SHARED_LIB shared-x64.lib)
+else()
+	set(YTPYP_ARCH x86)
+	set(YTPYP_RUST_TARGET i686-pc-windows-msvc)
+	set(YTPYP_SHARED_LIB shared-Win32.lib)
+endif()
+message(STATUS "foo_ytpyp: building for ${YTPYP_ARCH} (Rust target ${YTPYP_RUST_TARGET})")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,14 +34,18 @@ set(FOOSDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/foosdk")
 find_program(CARGO cargo REQUIRED)
 set(YTPIPE_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ytpipe_core")
 set(YTPIPE_CORE_TARGET_DIR "${CMAKE_BINARY_DIR}/cargo")
-set(YTPIPE_CORE_LIB "${YTPIPE_CORE_TARGET_DIR}/x86_64-pc-windows-msvc/release/ytpipe_core.lib")
+set(YTPIPE_CORE_LIB "${YTPIPE_CORE_TARGET_DIR}/${YTPYP_RUST_TARGET}/release/ytpipe_core.lib")
+# Only the static library is built; cmake/cargo_build.cmake explains why it
+# goes through a script.
 add_custom_target(ytpipe_core_build
-	COMMAND "${CARGO}" build --release --lib
-		--manifest-path "${YTPIPE_CORE_DIR}/Cargo.toml"
-		--target x86_64-pc-windows-msvc
-		--target-dir "${YTPIPE_CORE_TARGET_DIR}"
+	COMMAND "${CMAKE_COMMAND}"
+		"-DCARGO=${CARGO}"
+		"-DMANIFEST=${YTPIPE_CORE_DIR}/Cargo.toml"
+		"-DRUST_TARGET=${YTPYP_RUST_TARGET}"
+		"-DTARGET_DIR=${YTPIPE_CORE_TARGET_DIR}"
+		-P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/cargo_build.cmake"
 	BYPRODUCTS "${YTPIPE_CORE_LIB}"
-	COMMENT "Building ytpipe_core with cargo"
+	COMMENT "Building ytpipe_core with cargo (${YTPYP_RUST_TARGET})"
 	USES_TERMINAL
 	VERBATIM
 )
@@ -41,6 +59,11 @@ add_library(foo_ytpipe MODULE
 	src/main.cpp
 	src/input_yt.cpp
 	src/menu.cpp
+	src/cookie_settings.cpp
+	src/cookie_settings.h
+	src/preferences.cpp
+	src/preferences.rc
+	src/resource.h
 	src/ui_dialog.cpp
 	src/ui_dialog.h
 	src/ytpipe_api.h
@@ -54,7 +77,7 @@ target_compile_definitions(foo_ytpipe PRIVATE _UNICODE UNICODE STRICT)
 target_compile_options(foo_ytpipe PRIVATE /MP /W3 /sdl)
 target_link_libraries(foo_ytpipe PRIVATE
 	foosdk
-	"${FOOSDK_DIR}/sdk/foobar2000/shared/shared-x64.lib"
+	"${FOOSDK_DIR}/sdk/foobar2000/shared/${YTPYP_SHARED_LIB}"
 	ytpipe_core
 	# System libraries needed by the Rust standard library and ureq.
 	ws2_32 crypt32 userenv bcrypt ntdll synchronization

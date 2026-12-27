@@ -45,6 +45,27 @@ int ytpipe_get_video_info_ex(
     size_t out_mime_max
 );
 
+/* Writes why the last ytpipe_get_video_info(_ex) call on this thread failed. */
+void ytpipe_last_error(char* out, size_t out_max);
+
+/* The functions below set up a YouTube login. It is only used for videos and playlists YouTube
+   refuses to give without one; everything else stays anonymous. */
+
+/* Where to keep the prepared player script between runs. Call before setting cookies. */
+void ytpipe_set_cache_dir(const char* dir);
+
+/* spec is yt-dlp's BROWSER[:PROFILE][::CONTAINER], e.g. "firefox:my_profile".
+   Returns 0 if it is not valid (see out_error). The cookies are read when first needed. */
+int ytpipe_set_cookies_from_browser(const char* spec, char* out_error, size_t out_error_max);
+
+/* path of a cookies.txt file in Netscape format */
+int ytpipe_set_cookies_file(const char* path);
+
+void ytpipe_clear_cookies(void);
+
+/* Signs in to find out whether the cookies work. Blocks. Returns 1, or 0 with a reason. */
+int ytpipe_check_cookies(char* out_error, size_t out_error_max);
+
 void ytpipe_invalidate_video(const char* video_id);
 
 #define YTPIPE_FETCH_EXPIRED (-2)
