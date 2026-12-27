@@ -129,7 +129,8 @@ public:
 
 private:
     static constexpr size_t chunk_size = 1024 * 1024;
-    static constexpr int max_attempts = 4;
+    static constexpr int max_attempts = 8;
+    static constexpr int max_refreshes = 5;
 
     // Re-resolve the stream URL after it expired (long pause, sleep/resume, etc.).
     void RefreshStreamUrl() {
@@ -138,13 +139,16 @@ private:
         if (!ResolveVideo(m_video_id.c_str(), fresh)) {
             throw exception_io("YouTube stream URL expired and could not be refreshed");
         }
-        // Byte offsets are only meaningful within the same encoded file.
-        if (strcmp(fresh.mime_type.c_str(), m_content_type.c_str()) != 0) {
+        // Byte offsets are only meaningful within the same encoded file. Before anything has been
+        // read, another format is fine.
+        if (m_total_size == 0) {
+            m_content_type = fresh.mime_type;
+        } else if (strcmp(fresh.mime_type.c_str(), m_content_type.c_str()) != 0) {
             throw exception_io("YouTube stream format changed after URL refresh");
         }
         m_stream_url = fresh.stream_url;
         m_refreshed_total_check = true;
-        LogError((PFC_string_formatter() << "Refreshed expired stream URL for " << m_video_id.c_str()).c_str());
+        LogError((PFC_string_formatter() << "Got a new stream URL for " << m_video_id.c_str()).c_str());
     }
 
     void FetchChunkAt(t_filesize start_pos, abort_callback& p_abort) {
@@ -157,7 +161,7 @@ private:
             end_pos = m_total_size - 1;
         }
 
-        bool refreshed = false;
+        int refreshes = 0;
         for (int attempt = 0; attempt < max_attempts; ++attempt) {
             p_abort.check();
 
@@ -183,8 +187,9 @@ private:
             LogDebug((PFC_string_formatter() << "FetchChunkAt " << start_pos << "-" << end_pos
                 << " failed (code " << fetched << ", attempt " << (attempt + 1) << ")").c_str());
 
-            if (fetched == YTPIPE_FETCH_EXPIRED && !refreshed) {
-                refreshed = true;
+            // Each new link also comes with a new visitor identity, so more than one try is useful.
+            if (fetched == YTPIPE_FETCH_EXPIRED && refreshes < max_refreshes) {
+                ++refreshes;
                 RefreshStreamUrl();
                 continue;
             }
@@ -239,6 +244,7 @@ public:
 
         if (p_reason == input_open_decode) {
             m_file = new service_impl_t<file_ytpipe>(m_video_id.c_str(), m_stream_url.c_str(), m_mime_type.c_str(), p_abort);
+            m_file->get_content_type(m_mime_type); // may have changed if the first link didn't work
 
             const char* hint = IsWebmMime(m_mime_type.c_str()) ? "audio.webm" : "audio.m4a";
             try {

@@ -49,11 +49,11 @@ YouTube only gives these to a signed-in account, so foo_ytpyp can borrow the log
 
 1. Sign in to YouTube in your browser. For age-restricted videos the account has to be old enough, and in some countries its age must be verified.
 2. In foobar2000, open **Preferences > Tools > YouTube**.
-3. Under **Cookies from browser**, choose your browser. Or choose **Cookies file (cookies.txt)** and pick a file exported with a browser extension.
+3. Under **Cookies from**, choose **Firefox**. For any other browser, choose **Cookies file (cookies.txt)** and pick a file exported with a browser extension.
 4. Press **Save and test cookies** to find out whether it works.
 
-- **Firefox** is the browser that works best. Chrome, Edge and other recent Chromium browsers on Windows usually don't let other programs read their cookies, so use a cookies.txt file with those.
-- To use a particular profile, choose **<custom>** and type `browser:profile`, for example `firefox:my_profile`.
+- Chrome, Edge, Brave and similar browsers usually don't let other programs read their cookies. That's why they aren't in the list.
+- To use a particular Firefox profile, choose **\<custom\>** and type `browser:profile`, for example `firefox:my_profile`.
 - Export cookies.txt from a private window and then close that window, or YouTube will soon replace those cookies. The file is as good as your password, so keep it to yourself.
 - Your **Liked videos** and **Watch later** lists (`youtube.com/playlist?list=LL` and `list=WL`) can be added too.
 

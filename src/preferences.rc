@@ -10,7 +10,7 @@ EXSTYLE WS_EX_CONTROLPARENT
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
     LTEXT "Age-restricted videos and private playlists need the cookies of a browser where you're signed in to YouTube. They are only used when YouTube refuses to play something without them.", IDC_STATIC, 7, 7, 318, 28
-    LTEXT "&Cookies from browser:", IDC_STATIC, 7, 44, 100, 8
+    LTEXT "&Cookies from:", IDC_STATIC, 7, 44, 100, 8
     COMBOBOX IDC_COOKIE_SOURCE, 110, 42, 215, 160, CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     LTEXT "C&ustom (browser:profile):", IDC_COOKIE_CUSTOM_LABEL, 7, 64, 100, 8
     EDITTEXT IDC_COOKIE_CUSTOM, 110, 62, 215, 13, ES_AUTOHSCROLL
@@ -18,5 +18,5 @@ BEGIN
     EDITTEXT IDC_COOKIE_FILE, 110, 82, 155, 13, ES_AUTOHSCROLL
     PUSHBUTTON "&Browse...", IDC_COOKIE_BROWSE, 269, 81, 56, 14
     PUSHBUTTON "&Save and test cookies", IDC_COOKIE_TEST, 110, 104, 100, 14
-    LTEXT "Chrome, Edge and other recent Chromium browsers usually don't let other programs read their cookies. Use Firefox, or export a cookies.txt file with a browser extension. The cookies themselves are never saved and are only sent to YouTube.", IDC_STATIC, 7, 128, 318, 36
+    LTEXT "Chrome, Edge and similar browsers usually don't let other programs read their cookies. With those, export a cookies.txt file with a browser extension. The cookies themselves are never saved and are only sent to YouTube.", IDC_STATIC, 7, 128, 318, 36
 END

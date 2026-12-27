@@ -16,19 +16,13 @@ struct SourceChoice {
     const wchar_t* label;
 };
 
-// The choices of foo_youtube, plus the cookies file. Safari is left out: it isn't on Windows.
+// Only what normally works. Chromium-based browsers usually keep other programs away from their
+// cookies, but can still be typed under <custom>.
 constexpr SourceChoice kSources[] = {
     { "none", L"<none>" },
-    { "custom", L"<custom>" },
-    { "file", L"Cookies file (cookies.txt)" },
-    { "brave", L"Brave" },
-    { "chrome", L"Chrome" },
-    { "chromium", L"Chromium" },
-    { "edge", L"Edge" },
     { "firefox", L"Firefox" },
-    { "opera", L"Opera" },
-    { "vivaldi", L"Vivaldi" },
-    { "whale", L"Whale" },
+    { "file", L"Cookies file (cookies.txt)" },
+    { "custom", L"<custom>" },
 };
 
 class preferences_yt : public preferences_page_instance {
@@ -119,7 +113,7 @@ private:
         std::string error = Save();
         OnChanged();
         if (error.empty() && LoadCookieSettings().source == "none") {
-            error = "Choose a browser or a cookies file first.";
+            error = "Choose Firefox or a cookies file first.";
         }
         if (!error.empty()) {
             OnTestDone(error);
