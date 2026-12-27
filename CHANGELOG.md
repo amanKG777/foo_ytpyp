@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3 (unreleased)
+
+### Added
+
+- **Copy YouTube links** from a playlist: right-click (or press the menu key on) a track and open **YouTube**. **Copy YouTube URL** works on several tracks at once. **Copy YouTube URL at current time** is there for the track that is playing.
+- **Sort and filter searches.** Sort by relevance, newest first or most viewed, and choose when videos were uploaded: today, this week, this month or this year.
+- **Play from search without changing your playlist.** In **Preferences > Tools > YouTube**, set **When playing from search** to **Use a separate playlist**. Each video then replaces the one before in a playlist called "YouTube Search".
+- **Mark songs as watched on YouTube**, so that they aren't recommended to you again. Your position is saved too, so you can continue long videos on your phone. (YouTube doesn't keep positions for short and music videos.) Off by default, and needs your browser's cookies. It links every song you play to your account.
+
+Thanks to Nikola Jović for these ideas.
+
 ## 0.2 (2026-12-27)
 
 ### Added

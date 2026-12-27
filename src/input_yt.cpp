@@ -1,5 +1,6 @@
 #include <foobar2000/SDK/foobar2000.h>
 #include "ytpipe_api.h"
+#include "yt_path.h"
 #include <vector>
 #include <algorithm>
 #include <exception>
@@ -333,24 +334,8 @@ public:
 
     static bool g_is_our_path(const char* p_path, const char* p_extension) {
         (void)p_extension;
-        if (!p_path) return false;
-        if (_strnicmp(p_path, "youtube://", 10) == 0) return true;
-        if (_strnicmp(p_path, "yt://", 5) == 0) return true;
-        // Entries left in playlists by the foo_youtube component ("fy+https://www.youtube.com/watch?v=...")
-        if (_strnicmp(p_path, "fy+", 3) == 0) p_path += 3;
-        // Only claim http(s) URLs pointing at YouTube pages, never googlevideo stream URLs.
-        if (_strnicmp(p_path, "http://", 7) != 0 && _strnicmp(p_path, "https://", 8) != 0) return false;
-        static const char* const patterns[] = {
-            "youtube.com/watch", "youtu.be/", "youtube.com/shorts/",
-            "youtube.com/embed/", "youtube.com/live/", "youtube-nocookie.com/embed/",
-        };
-        for (const char* pat : patterns) {
-            if (pfc::string_find_first_ex(p_path, SIZE_MAX, pat, SIZE_MAX) != SIZE_MAX) {
-                char id[64];
-                return ytpipe_extract_video_id(p_path, id, sizeof(id)) != 0;
-            }
-        }
-        return false;
+        char id[64];
+        return GetYouTubeId(p_path, id);
     }
 
     static const char* g_get_name() { return "YouTube Pipeline Decoder"; }

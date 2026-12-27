@@ -1,5 +1,5 @@
 #include <foobar2000/SDK/foobar2000.h>
-#include "cookie_settings.h"
+#include "settings.h"
 #include "resource.h"
 #include "ytpipe_api.h"
 #include <memory>
@@ -37,19 +37,19 @@ public:
 
     t_uint32 get_state() override {
         t_uint32 state = preferences_state::resettable;
-        if (m_hwnd && !(Read() == LoadCookieSettings())) state |= preferences_state::changed;
+        if (m_hwnd && !(Read() == LoadSettings())) state |= preferences_state::changed;
         return state;
     }
 
     fb2k::hwnd_t get_wnd() override { return m_hwnd; }
 
     void apply() override {
-        std::string error = Save();
+        std::string error = Save(false);
         if (!error.empty()) popup_message::g_show(error.c_str(), "YouTube cookies");
     }
 
     void reset() override {
-        CookieSettings defaults;
+        Settings defaults;
         defaults.source = "none";
         Show(defaults);
         OnChanged();
@@ -88,7 +88,10 @@ private:
 
     void OnInit() {
         for (const auto& s : kSources) SendDlgItemMessageW(m_hwnd, IDC_COOKIE_SOURCE, CB_ADDSTRING, 0, (LPARAM)s.label);
-        Show(LoadCookieSettings());
+        for (const wchar_t* t : { L"Add to the current playlist", L"Use a separate playlist (YouTube Search)" }) {
+            SendDlgItemMessageW(m_hwnd, IDC_SEARCH_PLAY, CB_ADDSTRING, 0, (LPARAM)t);
+        }
+        Show(LoadSettings());
         m_ready = true;
     }
 
@@ -97,6 +100,8 @@ private:
             UpdateEnabled();
             OnChanged();
         } else if ((id == IDC_COOKIE_CUSTOM || id == IDC_COOKIE_FILE) && code == EN_CHANGE) {
+            OnChanged();
+        } else if ((id == IDC_SEARCH_PLAY && code == CBN_SELCHANGE) || (id == IDC_MARK_WATCHED && code == BN_CLICKED)) {
             OnChanged();
         } else if (id == IDC_COOKIE_BROWSE && code == BN_CLICKED) {
             pfc::string8 path = uGetDlgItemText(m_hwnd, IDC_COOKIE_FILE);
@@ -110,9 +115,9 @@ private:
 
     void Test() {
         if (m_testing) return;
-        std::string error = Save();
+        std::string error = Save(true);
         OnChanged();
-        if (error.empty() && LoadCookieSettings().source == "none") {
+        if (error.empty() && LoadSettings().source == "none") {
             error = "Choose Firefox or a cookies file first.";
         }
         if (!error.empty()) {
@@ -142,22 +147,26 @@ private:
     }
 
     // Saves the choices and hands them to ytpipe_core.
-    std::string Save() {
-        const CookieSettings now = Read();
-        if (!(now == LoadCookieSettings())) SaveCookieSettings(now);
-        return ApplyCookieSettings();
+    // Without `renew`, a working login is kept if only other settings changed.
+    std::string Save(bool renew) {
+        const Settings now = Read(), old = LoadSettings();
+        if (!(now == old)) SaveSettings(now);
+        if (!renew && now.source == old.source && now.custom == old.custom && now.file == old.file) return {};
+        return ApplySettings();
     }
 
-    CookieSettings Read() const {
-        CookieSettings s;
+    Settings Read() const {
+        Settings s;
         LRESULT sel = SendDlgItemMessageW(m_hwnd, IDC_COOKIE_SOURCE, CB_GETCURSEL, 0, 0);
         s.source = sel >= 0 && sel < (LRESULT)std::size(kSources) ? kSources[sel].source : "none";
         s.custom = uGetDlgItemText(m_hwnd, IDC_COOKIE_CUSTOM).c_str();
         s.file = uGetDlgItemText(m_hwnd, IDC_COOKIE_FILE).c_str();
+        s.mark_watched = IsDlgButtonChecked(m_hwnd, IDC_MARK_WATCHED) == BST_CHECKED;
+        s.search_separate = SendDlgItemMessageW(m_hwnd, IDC_SEARCH_PLAY, CB_GETCURSEL, 0, 0) == 1;
         return s;
     }
 
-    void Show(const CookieSettings& s) {
+    void Show(const Settings& s) {
         int sel = 0;
         for (int i = 0; i < (int)std::size(kSources); ++i) {
             if (s.source == kSources[i].source) sel = i;
@@ -165,6 +174,8 @@ private:
         SendDlgItemMessageW(m_hwnd, IDC_COOKIE_SOURCE, CB_SETCURSEL, sel, 0);
         uSetDlgItemText(m_hwnd, IDC_COOKIE_CUSTOM, s.custom.c_str());
         uSetDlgItemText(m_hwnd, IDC_COOKIE_FILE, s.file.c_str());
+        CheckDlgButton(m_hwnd, IDC_MARK_WATCHED, s.mark_watched ? BST_CHECKED : BST_UNCHECKED);
+        SendDlgItemMessageW(m_hwnd, IDC_SEARCH_PLAY, CB_SETCURSEL, s.search_separate ? 1 : 0, 0);
         UpdateEnabled();
     }
 
@@ -173,6 +184,7 @@ private:
         for (int id : { IDC_COOKIE_CUSTOM_LABEL, IDC_COOKIE_CUSTOM }) {
             EnableWindow(GetDlgItem(m_hwnd, id), source == "custom");
         }
+        EnableWindow(GetDlgItem(m_hwnd, IDC_MARK_WATCHED), source != "none");
         for (int id : { IDC_COOKIE_FILE_LABEL, IDC_COOKIE_FILE, IDC_COOKIE_BROWSE }) {
             EnableWindow(GetDlgItem(m_hwnd, id), source == "file");
         }

@@ -17,6 +17,8 @@ Open **File > YouTube > Search YouTube...**, type what you're looking for and pr
 - Search for **videos**, **playlists** or **channels** using the Type box next to the search field.
 - Results are read as "1. Song title by Channel (3:45)", so you hear what matters first.
 - Press Enter on a result to play it, or use **Add to Playlist** to queue it up for later.
+- **Sort by** relevance, newest first or most viewed, and use **Uploaded** to see only videos from today, this week, this month or this year. (YouTube itself no longer sorts by date, so foo_ytpyp puts "newest first" together from several searches. It gives one longer list, without Load More.)
+- Prefer to keep your playlist as it is? In **Preferences > Tools > YouTube**, set **When playing from search** to **Use a separate playlist**.
 - Got to the end of the list? **Load More** fetches the next page, and focus jumps to the first new result.
 - Pick a playlist or channel result and all of its videos get added.
 
@@ -42,6 +44,11 @@ Single videos go into your current playlist. Each playlist or channel gets its o
 - **Survives long pauses.** YouTube stream links expire after a few hours. If you pause for ages or your PC sleeps, the plugin quietly gets a fresh link and carries on from where you were.
 - **Shrugs off network hiccups.** A dropped connection mid-song gets retried instead of cutting the track short.
 - **Proper track info.** Title, channel (as the artist), length and codec show up in foobar2000. Each track also gets `youtube_id` and `url` tags, so you can always find your way back to the video.
+
+### Copy links and mark songs as watched
+
+- Open the context menu of a YouTube track and choose **YouTube > Copy YouTube URL**. With several tracks selected you get one link per line. For the track that is playing there's also **Copy YouTube URL at current time**.
+- If you've set up cookies (see below), **Mark songs as watched on YouTube** in **Preferences > Tools > YouTube** adds each song to your YouTube history after 30 seconds of listening, so it isn't recommended to you again. It also saves how far you got, so you can continue a long video on your phone (YouTube doesn't keep positions for short and music videos). It's off by default.
 
 ### Age-restricted videos and private playlists
 
@@ -80,9 +87,9 @@ This repository is the foobar2000 part, **`foo_ytpipe`**, written in C++. It plu
 ## Privacy
 
 - You don't have to sign in, and the plugin never asks for your password.
-- Using your browser's cookies is optional and off by default. Only cookies for youtube.com are used, they are kept in memory only, and they are sent only to www.youtube.com. The plugin saves your choice of browser or file, never the cookies.
+- Using your browser's cookies is optional and off by default. Only cookies for youtube.com are used, they are kept in memory only, and they are sent only to YouTube itself (www.youtube.com, and s.youtube.com if you mark songs as watched). The plugin saves your choice of browser or file, never the cookies.
 - It only talks to YouTube's own servers (youtube.com, youtubei.googleapis.com and googlevideo.com). There is no server of ours in between, and no tracking.
-- Without cookies, YouTube sees an anonymous app session, nothing tied to you. With cookies, it sees your account for the videos and playlists that needed them.
+- Without cookies, YouTube sees an anonymous app session, nothing tied to you. With cookies, it sees your account for the videos and playlists that needed them. If you turn on **Mark songs as watched**, it also sees every song you play.
 
 Without cookies, **age-restricted videos don't play** (see [above](#age-restricted-videos-and-private-playlists)). Videos that only show a "this may be inappropriate" warning play fine.
 
@@ -109,7 +116,7 @@ Tip: you can give either menu item a keyboard shortcut in **Preferences > Keyboa
 
 - **Enter** in the search box searches. On a result, Enter plays it. On a button, Enter presses it.
 - **Tab** and **Shift+Tab** move between controls.
-- **Alt + underlined letter** jumps straight to a control: Q for Query, T for Type, R for Results, M for Load More, P for Play, A for Add, C for Close.
+- **Alt + underlined letter** jumps straight to a control: Q for Query, T for Type, O for Sort by, U for Uploaded, R for Results, M for Load More, P for Play, A for Add, C for Close.
 - **Escape** closes the window.
 
 ---
@@ -168,7 +175,8 @@ For the Rust library's own tests, see the [lib_YTPYP README](https://github.com/
 - `src/input_yt.cpp` is the foobar2000 input and the streaming "file".
 - `src/ui_dialog.cpp` contains the Search and Add URL windows.
 - `src/menu.cpp` adds the File > YouTube menu.
-- `src/preferences.cpp` and `src/preferences.rc` are the preferences page, and `src/cookie_settings.cpp` its saved settings.
+- `src/preferences.cpp` and `src/preferences.rc` are the preferences page, and `src/settings.cpp` its saved settings.
+- `src/track_actions.cpp` has the context menu and marks songs as watched.
 - `src/ytpipe_api.h` is the C interface to the Rust library.
 - `ytpipe_core/` is the [lib_YTPYP](https://github.com/amanKG777/lib_YTPYP) submodule (the Rust core).
 - `foosdk/` is the [foosdk](https://github.com/hyperblast/foosdk) submodule: the foobar2000 SDK with a CMake build.

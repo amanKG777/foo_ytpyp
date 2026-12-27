@@ -59,8 +59,10 @@ add_library(foo_ytpipe MODULE
 	src/main.cpp
 	src/input_yt.cpp
 	src/menu.cpp
-	src/cookie_settings.cpp
-	src/cookie_settings.h
+	src/track_actions.cpp
+	src/yt_path.h
+	src/settings.cpp
+	src/settings.h
 	src/preferences.cpp
 	src/preferences.rc
 	src/resource.h

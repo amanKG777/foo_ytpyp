@@ -66,6 +66,19 @@ void ytpipe_clear_cookies(void);
 /* Signs in to find out whether the cookies work. Blocks. Returns 1, or 0 with a reason. */
 int ytpipe_check_cookies(char* out_error, size_t out_error_max);
 
+/* Tells YouTube that the signed-in user listened from from_sec to to_sec: adds the video to their
+   history, and YouTube offers to continue from to_sec. All calls about one playback use the same
+   play_id, and stopped (!= 0) ends it. Blocks. Returns 1, or 0 with a reason. */
+int ytpipe_report_playback(
+    const char* video_id,
+    uint32_t play_id,
+    double from_sec,
+    double to_sec,
+    int stopped,
+    char* out_error,
+    size_t out_error_max
+);
+
 void ytpipe_invalidate_video(const char* video_id);
 
 #define YTPIPE_FETCH_EXPIRED (-2)
@@ -106,6 +119,29 @@ typedef void (*ytpipe_item_callback_t)(
 int ytpipe_search_page(
     const char* query,
     int kind,
+    const char* continuation,
+    ytpipe_item_callback_t callback,
+    void* user_data,
+    char* out_continuation,
+    size_t out_continuation_max
+);
+
+#define YTPIPE_SORT_RELEVANCE 0
+#define YTPIPE_SORT_NEWEST 1 /* one larger page, no continuation */
+#define YTPIPE_SORT_VIEWS 2
+
+#define YTPIPE_UPLOADED_ANY_TIME 0
+#define YTPIPE_UPLOADED_TODAY 1
+#define YTPIPE_UPLOADED_THIS_WEEK 2
+#define YTPIPE_UPLOADED_THIS_MONTH 3
+#define YTPIPE_UPLOADED_THIS_YEAR 4
+
+/* ytpipe_search_page with a sort order and an upload date. Both only apply to videos. */
+int ytpipe_search_page_ex(
+    const char* query,
+    int kind,
+    int sort,
+    int uploaded,
     const char* continuation,
     ytpipe_item_callback_t callback,
     void* user_data,

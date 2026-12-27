@@ -1,5 +1,6 @@
 #include <foobar2000/SDK/foobar2000.h>
 #include "ui_dialog.h"
+#include "settings.h"
 #include "ytpipe_api.h"
 #include <commctrl.h>
 #include <vector>
@@ -71,12 +72,86 @@ std::string ItemUrl(const YtItem& item) {
     }
 }
 
+// Playlist entries for videos, with what is already known about them.
+pfc::list_t<metadb_handle_ptr> MakeTracks(const std::vector<YtItem>& videos);
+
+// Same as double-clicking the item in the playlist view.
+void PlayItem(t_size playlist, t_size item) {
+    auto pm = playlist_manager::get();
+    pm->playlist_set_focus_item(playlist, item);
+    pm->playlist_set_selection_single(playlist, item, true);
+    if (!pm->playlist_execute_default_action(playlist, item)) {
+        pm->set_playing_playlist(playlist);
+        playback_control::get()->start(playback_control::track_command_play);
+    }
+}
+
+// Marks the playlist made by PlaySeparately, so that one of the user's own is never emptied, not
+// even one with the same name.
+static const GUID guid_playlist_is_search = { 0x3d1b7c52, 0x60e4, 0x4a0b, { 0x9c, 0x27, 0x15, 0xd8, 0x4e, 0x72, 0xb6, 0x30 } };
+
+// Plays a video in a playlist of its own, replacing the one before, and leaves the active playlist
+// as it is. Main thread only.
+bool PlaySeparately(const YtItem& video) {
+    auto tracks = MakeTracks({ video });
+    if (tracks.get_count() == 0) return false;
+    auto pm = playlist_manager_v2::get();
+
+    constexpr t_uint32 needed = playlist_lock::filter_add | playlist_lock::filter_remove | playlist_lock::filter_replace;
+    t_size playlist = SIZE_MAX;
+    for (t_size i = 0; i < pm->get_playlist_count() && playlist == SIZE_MAX; ++i) {
+        if (pm->playlist_have_property(i, guid_playlist_is_search) && !(pm->playlist_lock_get_filter_mask(i) & needed)) playlist = i;
+    }
+    if (playlist == SIZE_MAX) {
+        const char* name = "YouTube Search";
+        playlist = pm->create_playlist(name, SIZE_MAX, SIZE_MAX);
+        if (playlist == SIZE_MAX) return false;
+        t_uint32 yes = 1;
+        pm->playlist_set_property_int(playlist, guid_playlist_is_search, yes);
+    }
+    pm->playlist_undo_backup(playlist);
+    pm->playlist_clear(playlist);
+    if (!pm->playlist_add_items(playlist, tracks, pfc::bit_array_false())) return false;
+    PlayItem(playlist, 0);
+    return true;
+}
+
 // Adds videos to a playlist. With a playlist_name, a new playlist of that name is created;
 // otherwise the active playlist is used (or a "YouTube" playlist if the active one is locked).
-// Titles/durations already known from search or playlist listings are stored as metadata
-// hints, so foobar2000 doesn't have to resolve every track over the network just to show it.
 // Returns the number of tracks added. Main thread only.
 size_t AddVideos(const std::vector<YtItem>& videos, bool play_now, const char* playlist_name) {
+    pfc::list_t<metadb_handle_ptr> items = MakeTracks(videos);
+    if (items.get_count() == 0) return 0;
+
+    auto pm = playlist_manager::get();
+    t_size playlist;
+    if (playlist_name) {
+        playlist = pm->create_playlist(*playlist_name ? playlist_name : "YouTube Playlist", SIZE_MAX, SIZE_MAX);
+    } else {
+        playlist = pm->get_active_playlist();
+        if (playlist == SIZE_MAX || (pm->playlist_lock_get_filter_mask(playlist) & playlist_lock::filter_add) != 0) {
+            playlist = pm->find_or_create_playlist_unlocked("YouTube");
+        }
+    }
+    if (playlist == SIZE_MAX) return 0;
+
+    t_size insert_idx = pm->playlist_get_item_count(playlist);
+    if (!pm->playlist_add_items(playlist, items, pfc::bit_array_false())) {
+        return 0;
+    }
+
+    if (play_now || playlist_name) {
+        pm->set_active_playlist(playlist);
+    }
+    if (play_now) {
+        PlayItem(playlist, insert_idx);
+    }
+    return items.get_count();
+}
+
+// Titles/durations already known from search or playlist listings are stored as metadata
+// hints, so foobar2000 doesn't have to resolve every track over the network just to show it.
+pfc::list_t<metadb_handle_ptr> MakeTracks(const std::vector<YtItem>& videos) {
     pfc::list_t<metadb_handle_ptr> items;
     auto db = metadb::get();
     auto hints = metadb_hint_list::create();
@@ -101,39 +176,8 @@ size_t AddVideos(const std::vector<YtItem>& videos, bool play_now, const char* p
             any_hints = true;
         }
     }
-    if (items.get_count() == 0) return 0;
     if (any_hints) hints->on_done();
-
-    auto pm = playlist_manager::get();
-    t_size playlist;
-    if (playlist_name) {
-        playlist = pm->create_playlist(*playlist_name ? playlist_name : "YouTube Playlist", SIZE_MAX, SIZE_MAX);
-    } else {
-        playlist = pm->get_active_playlist();
-        if (playlist == SIZE_MAX || (pm->playlist_lock_get_filter_mask(playlist) & playlist_lock::filter_add) != 0) {
-            playlist = pm->find_or_create_playlist_unlocked("YouTube");
-        }
-    }
-    if (playlist == SIZE_MAX) return 0;
-
-    t_size insert_idx = pm->playlist_get_item_count(playlist);
-    if (!pm->playlist_add_items(playlist, items, pfc::bit_array_false())) {
-        return 0;
-    }
-
-    if (play_now || playlist_name) {
-        pm->set_active_playlist(playlist);
-    }
-    if (play_now) {
-        pm->playlist_set_focus_item(playlist, insert_idx);
-        pm->playlist_set_selection_single(playlist, insert_idx, true);
-        // Same as double-clicking the item in the playlist view.
-        if (!pm->playlist_execute_default_action(playlist, insert_idx)) {
-            pm->set_playing_playlist(playlist);
-            playback_control::get()->start(playback_control::track_command_play);
-        }
-    }
-    return items.get_count();
+    return items;
 }
 
 constexpr UINT WM_SEARCH_FINISHED = WM_USER + 101;
@@ -238,6 +282,10 @@ constexpr int IDC_CLOSE_BTN = 1009;
 constexpr int IDC_TYPE_LABEL = 1010;
 constexpr int IDC_TYPE_COMBO = 1011;
 constexpr int IDC_MORE_BTN = 1012;
+constexpr int IDC_SORT_LABEL = 1013;
+constexpr int IDC_SORT_COMBO = 1014;
+constexpr int IDC_UPLOADED_LABEL = 1015;
+constexpr int IDC_UPLOADED_COMBO = 1016;
 
 // Window IDs for Add URL Dialog
 constexpr int IDC_URL_LABEL = 2001;
@@ -248,6 +296,10 @@ constexpr int IDC_URL_CANCEL_BTN = 2005;
 constexpr int IDC_URL_STATUS = 2006;
 
 constexpr UINT_PTR SUBCLASS_ID_DLGCTRL = 9001;
+
+bool IsSearchCombo(int id) {
+    return id == IDC_TYPE_COMBO || id == IDC_SORT_COMBO || id == IDC_UPLOADED_COMBO;
+}
 
 bool IsButton(HWND h) {
     wchar_t cls[16] = {0};
@@ -281,7 +333,7 @@ LRESULT CALLBACK DlgControlSubclassProc(
         int ctrlId = (int)GetWindowLongPtrW(hWnd, GWLP_ID);
 
         // Let an open combo box dropdown handle its own Enter/Escape.
-        bool dropped = ctrlId == IDC_TYPE_COMBO && SendMessageW(hWnd, CB_GETDROPPEDSTATE, 0, 0);
+        bool dropped = IsSearchCombo(ctrlId) && SendMessageW(hWnd, CB_GETDROPPEDSTATE, 0, 0);
 
         if (wParam == VK_TAB) {
             bool bShift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
@@ -297,7 +349,7 @@ LRESULT CALLBACK DlgControlSubclassProc(
         }
         if (wParam == VK_RETURN && !dropped) {
             int target = 0;
-            if (ctrlId == IDC_QUERY_EDIT || ctrlId == IDC_TYPE_COMBO) target = IDC_SEARCH_BTN;
+            if (ctrlId == IDC_QUERY_EDIT || IsSearchCombo(ctrlId)) target = IDC_SEARCH_BTN;
             else if (ctrlId == IDC_RESULTS_LIST) target = IDC_PLAY_BTN;
             else if (ctrlId == IDC_URL_EDIT) target = IDC_URL_PLAY_BTN;
             else if (IsButton(hWnd)) target = ctrlId; // Enter activates the focused button
@@ -338,6 +390,8 @@ public:
     HWND hwnd = nullptr;
     HWND hQueryEdit = nullptr;
     HWND hTypeCombo = nullptr;
+    HWND hSortCombo = nullptr;
+    HWND hUploadedCombo = nullptr;
     HWND hSearchBtn = nullptr;
     HWND hResultsList = nullptr;
     HWND hMoreBtn = nullptr;
@@ -347,7 +401,10 @@ public:
     HWND hStatusLabel = nullptr;
 
     std::vector<YtItem> results;
+    // As last searched for, for Load More.
     int results_kind = YTPIPE_KIND_VIDEO;
+    int results_sort = YTPIPE_SORT_RELEVANCE;
+    int results_uploaded = YTPIPE_UPLOADED_ANY_TIME;
     std::string continuation;
     bool is_searching = false;
 };
@@ -382,18 +439,28 @@ void UpdateMoreButton(SearchDialogState* st) {
     EnableWindow(st->hMoreBtn, !st->is_searching && !st->continuation.empty());
 }
 
-void StartSearchJob(SearchDialogState* st, const std::string& query, int kind, std::string continuation) {
+// YouTube only sorts and filters videos.
+void UpdateVideoOptions(SearchDialogState* st) {
+    const bool videos = ComboKind(st->hTypeCombo) == YTPIPE_KIND_VIDEO;
+    for (int id : { IDC_SORT_LABEL, IDC_SORT_COMBO, IDC_UPLOADED_LABEL, IDC_UPLOADED_COMBO }) {
+        EnableWindow(GetDlgItem(st->hwnd, id), videos);
+    }
+}
+
+// Searches with the kind, sort order and date in `st`.
+void StartSearchJob(SearchDialogState* st, const std::string& query, std::string continuation) {
     st->is_searching = true;
     EnableWindow(st->hSearchBtn, FALSE);
     UpdateMoreButton(st);
     bool append = !continuation.empty();
     HWND hwnd = st->hwnd;
+    const int kind = st->results_kind, sort = st->results_sort, uploaded = st->results_uploaded;
 
-    std::thread([query, kind, continuation = std::move(continuation), append, hwnd]() {
+    std::thread([query, kind, sort, uploaded, continuation = std::move(continuation), append, hwnd]() {
         auto* job = new SearchJob();
         job->append = append;
         std::vector<char> next(8192, 0);
-        job->result_code = ytpipe_search_page(query.c_str(), kind, continuation.c_str(),
+        job->result_code = ytpipe_search_page_ex(query.c_str(), kind, sort, uploaded, continuation.c_str(),
             ItemCollector, &job->items, next.data(), next.size());
         job->continuation = next.data();
         // If the window is gone, nobody will free the job.
@@ -417,9 +484,13 @@ LRESULT CALLBACK SearchDlgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
         HWND hTypeLabel = MakeChild(hwnd, 0, L"STATIC", L"&Type:", 0, 373, 18, 35, 20, IDC_TYPE_LABEL);
         st->hTypeCombo = MakeChild(hwnd, 0, L"COMBOBOX", L"", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, 410, 15, 95, 120, IDC_TYPE_COMBO);
         st->hSearchBtn = MakeChild(hwnd, 0, L"BUTTON", L"&Search", WS_TABSTOP | BS_DEFPUSHBUTTON, 510, 15, 100, 26, IDC_SEARCH_BTN);
-        HWND hResultsLabel = MakeChild(hwnd, 0, L"STATIC", L"Search &Results:", 0, 15, 52, 120, 20, IDC_RESULTS_LABEL);
+        HWND hSortLabel = MakeChild(hwnd, 0, L"STATIC", L"S&ort by:", 0, 15, 52, 85, 20, IDC_SORT_LABEL);
+        st->hSortCombo = MakeChild(hwnd, 0, L"COMBOBOX", L"", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, 100, 48, 130, 120, IDC_SORT_COMBO);
+        HWND hUploadedLabel = MakeChild(hwnd, 0, L"STATIC", L"&Uploaded:", 0, 245, 52, 60, 20, IDC_UPLOADED_LABEL);
+        st->hUploadedCombo = MakeChild(hwnd, 0, L"COMBOBOX", L"", WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, 308, 48, 130, 150, IDC_UPLOADED_COMBO);
+        HWND hResultsLabel = MakeChild(hwnd, 0, L"STATIC", L"Search &Results:", 0, 15, 84, 120, 20, IDC_RESULTS_LABEL);
         st->hResultsList = MakeChild(hwnd, WS_EX_CLIENTEDGE, L"LISTBOX", L"",
-            WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, 15, 75, 595, 315, IDC_RESULTS_LIST);
+            WS_TABSTOP | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, 15, 105, 595, 285, IDC_RESULTS_LIST);
         st->hStatusLabel = MakeChild(hwnd, 0, L"STATIC", L"Ready. Type your query and press Enter or Search.",
             SS_LEFTNOWORDWRAP | SS_ENDELLIPSIS, 15, 408, 185, 22, IDC_STATUS_LABEL);
         st->hMoreBtn = MakeChild(hwnd, 0, L"BUTTON", L"Load &More", WS_TABSTOP | WS_DISABLED, 205, 404, 95, 28, IDC_MORE_BTN);
@@ -431,11 +502,21 @@ LRESULT CALLBACK SearchDlgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
             SendMessageW(st->hTypeCombo, CB_ADDSTRING, 0, (LPARAM)t);
         }
         SendMessageW(st->hTypeCombo, CB_SETCURSEL, 0, 0);
+        // In the order of the YTPIPE_SORT_ and YTPIPE_UPLOADED_ values.
+        for (const wchar_t* t : { L"Relevance", L"Newest first", L"Most viewed" }) {
+            SendMessageW(st->hSortCombo, CB_ADDSTRING, 0, (LPARAM)t);
+        }
+        for (const wchar_t* t : { L"Any time", L"Today", L"This week", L"This month", L"This year" }) {
+            SendMessageW(st->hUploadedCombo, CB_ADDSTRING, 0, (LPARAM)t);
+        }
+        SendMessageW(st->hSortCombo, CB_SETCURSEL, 0, 0);
+        SendMessageW(st->hUploadedCombo, CB_SETCURSEL, 0, 0);
 
-        const HWND focusable[] = { st->hQueryEdit, st->hTypeCombo, st->hSearchBtn, st->hResultsList,
+        const HWND focusable[] = { st->hQueryEdit, st->hTypeCombo, st->hSearchBtn, st->hSortCombo,
+                                   st->hUploadedCombo, st->hResultsList,
                                    st->hMoreBtn, st->hPlayBtn, st->hAddBtn, st->hCloseBtn };
         SetupControls(focusable, _countof(focusable), hFont);
-        for (HWND h : { hQueryLabel, hTypeLabel, hResultsLabel, st->hStatusLabel }) {
+        for (HWND h : { hQueryLabel, hTypeLabel, hSortLabel, hUploadedLabel, hResultsLabel, st->hStatusLabel }) {
             SendMessageW(h, WM_SETFONT, (WPARAM)hFont, TRUE);
         }
 
@@ -455,6 +536,11 @@ LRESULT CALLBACK SearchDlgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
             return 0;
         }
 
+        if (id == IDC_TYPE_COMBO && code == CBN_SELCHANGE) {
+            UpdateVideoOptions(st);
+            return 0;
+        }
+
         if (id == IDC_SEARCH_BTN) {
             if (st->is_searching) return 0;
 
@@ -470,14 +556,16 @@ LRESULT CALLBACK SearchDlgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
             st->results.clear();
             st->continuation.clear();
             st->results_kind = ComboKind(st->hTypeCombo);
-            StartSearchJob(st, query, st->results_kind, std::string());
+            st->results_sort = (int)SendMessageW(st->hSortCombo, CB_GETCURSEL, 0, 0);
+            st->results_uploaded = (int)SendMessageW(st->hUploadedCombo, CB_GETCURSEL, 0, 0);
+            StartSearchJob(st, query, std::string());
             return 0;
         }
 
         if (id == IDC_MORE_BTN) {
             if (st->is_searching || st->continuation.empty()) return 0;
             SetWindowTextW(st->hStatusLabel, L"Loading more results...");
-            StartSearchJob(st, std::string(), st->results_kind, st->continuation);
+            StartSearchJob(st, std::string(), st->continuation);
             return 0;
         }
 
@@ -502,7 +590,8 @@ LRESULT CALLBACK SearchDlgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
                 return 0;
             }
 
-            if (AddVideos({ item }, play_now, nullptr) == 0) {
+            const bool separate = play_now && LoadSettings().search_separate;
+            if (separate ? !PlaySeparately(item) : AddVideos({ item }, play_now, nullptr) == 0) {
                 SetWindowTextW(st->hStatusLabel, L"Could not add the track.");
                 return 0;
             }
